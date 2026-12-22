@@ -846,11 +846,11 @@
     { name: '불꽃마법사', hero: 'mage', dmg: 26000 },
     { name: '초원레인저', hero: 'ranger', dmg: 11500 }
   ];
-  // ---------------- AD ADAPTER (Monetag 이중 분기: 웹 Direct Link 12496221 + 텔레그램 Zone 12461359) ----------------
+  // ---------------- AD ADAPTER (Monetag 이중 분기: 웹 Direct Link 12550037 + 텔레그램 Zone 12461359) ----------------
   const AD_CONFIG = {
     enabled: true,
     provider: 'monetag',
-    webDirectLink: 'https://uplcm.com/4/12496221', // 일반 웹 보상형 Direct Link (Zone 12496221)
+    webDirectLink: 'https://uplcm.com/4/12550037', // 일반 웹 보상형 Direct Link (Zone 12550037)
     tgZone: '12461359',                            // 텔레그램 미니앱 전용 SDK Zone (12461359)
     tgSdkFn: 'show_12461359',
     webWaitSec: 3                                  // 웹 Direct Link 오픈 후 보상 대기 시간(초)
@@ -906,7 +906,7 @@
       } catch (_) {}
     }
 
-    // 2) 일반 웹 브라우저: Monetag Direct Link (Zone 12496221) 새 탭 오픈 + 대기 후 보상 지급
+    // 2) 일반 웹 브라우저: Monetag Direct Link (Zone 12550037) 새 탭 오픈 + 대기 후 보상 지급
     try {
       window.open(AD_CONFIG.webDirectLink, '_blank', 'noopener,noreferrer');
     } catch (_) {}
