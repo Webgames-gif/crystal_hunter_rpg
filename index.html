@@ -1591,10 +1591,69 @@
     showToast(`${sg.name} 입장! 위로 전진하세요!`);
   }
 
+  const WAVE_PATTERN_META = {
+    swarm:  { name: '돌격 군단',   color: '#fca5a5' },
+    firing: { name: '원거리 사격진', color: '#fdba74' },
+    pincer: { name: '양측 협공',   color: '#f0abfc' },
+    elite:  { name: '정예 결투',   color: '#fde047' },
+    ambush: { name: '매복 기습',   color: '#7dd3fc' }
+  };
+
+  function makeEliteEnemy(def, x, y, s, extraHp = 1) {
+    return {
+      ...def,
+      x, y,
+      hp: Math.round(def.hp * s * extraHp), maxHp: Math.round(def.hp * s * extraHp),
+      atk: Math.round(def.atk * s), atkCd: def.range > 90 ? 1.55 : 1.05,
+      atkTimer: 0.45 + Math.random() * 0.45,
+      gold: Math.round(18 * (1 + selectedStage * 0.25)), xp: 34, isElite: true,
+      vx: 0, vy: 0, hitFlash: 0, flipX: false, walkPhase: Math.random() * 6, lunge: 0, stunTimer: 0
+    };
+  }
+
+  function makeMinionEnemy(x, y, s, extraHp = 1) {
+    return {
+      sprite: 'enemy_minion', color: '#fb7185',
+      x, y, r: 16, drawSize: 46,
+      hp: Math.round(105 * s * extraHp), maxHp: Math.round(105 * s * extraHp),
+      atk: Math.round(12 * s), speed: 98, range: 36, atkCd: 1.0,
+      atkTimer: 0.35 + Math.random() * 0.5,
+      gold: Math.round(10 * (1 + selectedStage * 0.22)), xp: 18,
+      vx: 0, vy: 0, hitFlash: 0, flipX: false, walkPhase: Math.random() * 6, lunge: 0, stunTimer: 0
+    };
+  }
+
+  function clampSpawn(x, y) {
+    const sy = Math.max(155, Math.min(WORLD_H - 150, y));
+    const b = getLaneBounds(sy);
+    return { x: Math.max(b.minX + 26, Math.min(b.maxX - 26, x)), y: sy };
+  }
+
+  function pickWavePattern(stageIdx, w) {
+    const contIdx = Math.floor(stageIdx / 10);
+    const tables = [
+      ['swarm', 'ambush', 'firing', 'pincer'],          // 제1대륙: 균형 입문
+      ['firing', 'swarm', 'pincer', 'ambush'],          // 제2대륙: 원거리 비중↑
+      ['pincer', 'firing', 'elite', 'ambush'],          // 제3대륙: 협공·사격진 강화
+      ['elite', 'pincer', 'firing', 'swarm'],           // 제4대륙: 정예 결투 중심
+      ['elite', 'pincer', 'ambush', 'firing']           // 제5대륙: 고밀도 혼합
+    ];
+    const pool = tables[Math.min(contIdx, tables.length - 1)];
+    return pool[(stageIdx * 3 + w + contIdx) % pool.length];
+  }
+
   function spawnWave() {
     const sg = STAGES[selectedStage];
     const s = sg.scale;
+    const contIdx = Math.floor(selectedStage / 10);
     $('hud-wave').textContent = `${wave}/${maxWaves}`;
+
+    const eliteDefs = {
+      knight: { sprite: 'dark_knight',   hp: 220, atk: 20, speed: 92, range: 48,  drawSize: 64, r: 22, color: '#f43f5e' },
+      mage:   { sprite: 'fire_mage',     hp: 155, atk: 24, speed: 82, range: 165, drawSize: 62, r: 20, color: '#fb923c' },
+      archer: { sprite: 'shadow_archer', hp: 165, atk: 22, speed: 98, range: 160, drawSize: 60, r: 20, color: '#e879f9' }
+    };
+    const eliteOrder = [eliteDefs.knight, eliteDefs.mage, eliteDefs.archer];
 
     // Boss wave on final wave of boss stages!
     if (sg.boss && wave === maxWaves) {
@@ -1604,65 +1663,100 @@
         x: LANE_X, y: 390, r: 44, drawSize: 146,
         hp: b.hp, maxHp: b.hp, atk: b.atk, speed: 78, range: 86,
         atkCd: 1.45, atkTimer: 0.8, slamCd: b.slamCd, slamTimer: 2.2, slamR: b.slamR,
+        summoned: false, contIdx,
         gold: b.gold, xp: 140,
         vx: 0, vy: 0, hitFlash: 0, flipX: false, walkPhase: 0, lunge: 0, stunTimer: 0
       });
       $('boss-hud-img').src = ASSET_URLS[b.sprite];
       $('boss-hud-name').textContent = b.name;
       $('boss-hud').classList.remove('hidden');
-      showToast(`⚠️ 거대 보스 [${b.name}] 출현!`, '#fda4af');
-      // 2 goblin escorts
-      for (let i = 0; i < 2; i++) {
-        enemies.push({
-          sprite: 'enemy_minion', color: '#fb7185',
-          x: LANE_X + (i === 0 ? -95 : 95), y: 410, r: 16, drawSize: 46,
-          hp: Math.round(135 * s), maxHp: Math.round(135 * s), atk: Math.round(14 * s),
-          speed: 96, range: 38, atkCd: 1.0, atkTimer: 0.5, gold: Math.round(12 * (1 + selectedStage * 0.25)), xp: 24,
-          vx: 0, vy: 0, hitFlash: 0, flipX: i === 1, walkPhase: Math.random() * 6, lunge: 0, stunTimer: 0
-        });
+
+      // Continent-themed boss escorts
+      const escortSpecs = [
+        [['m', -95, 415], ['m', 95, 415]],                                    // 제1대륙: 고블린 2
+        [['mage', 0, 325], ['m', -105, 420], ['m', 105, 420]],                // 제2대륙: 화염마법사 + 고블린 2
+        [['archer', -120, 365], ['archer', 120, 365]],                        // 제3대륙: 그림자궁수 양익 2
+        [['knight', -95, 425], ['knight', 95, 425]],                          // 제4대륙: 암흑기사 2
+        [['knight', -95, 430], ['mage', 0, 315], ['archer', 110, 385]]        // 제5대륙: 정예 3인조 호위
+      ];
+      const spec = escortSpecs[Math.min(contIdx, escortSpecs.length - 1)];
+      for (const [kind, dx, sy] of spec) {
+        const p = clampSpawn(LANE_X + dx, sy);
+        if (kind === 'm') enemies.push(makeMinionEnemy(p.x, p.y, s, 1.15));
+        else enemies.push(makeEliteEnemy(eliteDefs[kind], p.x, p.y, s, 0.92));
       }
+      showToast(`⚠️ 거대 보스 [${b.name}] 출현!`, '#fda4af');
       return;
     }
 
-    const count = 4 + wave * 2;
-    const elitePool = [
-      { sprite: 'dark_knight', hp: 220, atk: 20, speed: 92, range: 48, drawSize: 64, r: 22, color: '#f43f5e' },
-      { sprite: 'fire_mage',   hp: 155, atk: 24, speed: 82, range: 165, drawSize: 62, r: 20, color: '#fb923c' },
-      { sprite: 'shadow_archer', hp: 165, atk: 22, speed: 98, range: 160, drawSize: 60, r: 20, color: '#e879f9' }
-    ];
-    for (let i = 0; i < count; i++) {
-      const isElite = (i >= count - (wave === 1 ? 1 : 2));
-      const ang = (i / count) * Math.PI * 2;
-      const rx = Math.cos(ang) * (95 + Math.random() * 45);
-      const ry = Math.sin(ang) * (95 + Math.random() * 55);
-      let sx = player.x + rx;
-      let sy = (ZONE_Y[wave - 1] || player.y - 160) - 90 + ry * 0.65;
-      const b = getLaneBounds(sy);
-      sx = Math.max(b.minX + 24, Math.min(b.maxX - 24, sx));
-      sy = Math.max(150, Math.min(WORLD_H - 150, sy));
+    const pattern = pickWavePattern(selectedStage, wave);
+    const meta = WAVE_PATTERN_META[pattern];
+    const baseY = (ZONE_Y[wave - 1] || player.y - 160) - 95;
+    const bonusCount = (contIdx >= 4 ? 1 : 0) + (wave >= 3 ? 1 : 0);
 
-      if (isElite) {
-        const d = elitePool[i % elitePool.length];
-        enemies.push({
-          ...d,
-          x: sx, y: sy,
-          hp: Math.round(d.hp * s), maxHp: Math.round(d.hp * s),
-          atk: Math.round(d.atk * s), atkCd: d.range > 90 ? 1.55 : 1.05, atkTimer: 0.5 + Math.random() * 0.4,
-          gold: Math.round(18 * (1 + selectedStage * 0.25)), xp: 34, isElite: true,
-          vx: 0, vy: 0, hitFlash: 0, flipX: false, walkPhase: Math.random() * 6, lunge: 0, stunTimer: 0
-        });
-      } else {
-        enemies.push({
-          sprite: 'enemy_minion', color: '#fb7185',
-          x: sx, y: sy, r: 16, drawSize: 46,
-          hp: Math.round(105 * s), maxHp: Math.round(105 * s), atk: Math.round(12 * s),
-          speed: 98, range: 36, atkCd: 1.0, atkTimer: 0.4 + Math.random() * 0.5,
-          gold: Math.round(10 * (1 + selectedStage * 0.22)), xp: 18,
-          vx: 0, vy: 0, hitFlash: 0, flipX: false, walkPhase: Math.random() * 6, lunge: 0, stunTimer: 0
-        });
+    const pickElite = (idx) => {
+      if (contIdx === 1 && idx % 2 === 0) return eliteDefs.mage;
+      if (contIdx === 2 && idx % 2 === 0) return eliteDefs.archer;
+      return eliteOrder[(selectedStage + wave + idx) % eliteOrder.length];
+    };
+
+    if (pattern === 'swarm') {
+      const mCount = 5 + wave * 2 + bonusCount;
+      for (let i = 0; i < mCount; i++) {
+        const row = Math.floor(i / 4);
+        const col = (i % 4) - 1.5;
+        const p = clampSpawn(LANE_X + col * 58 + (Math.random() - 0.5) * 18, baseY - 55 + row * 48 + Math.abs(col) * 14);
+        enemies.push(makeMinionEnemy(p.x, p.y, s));
+      }
+      const lp = clampSpawn(LANE_X, baseY - 90);
+      enemies.push(makeEliteEnemy(eliteDefs.knight, lp.x, lp.y, s));
+    } else if (pattern === 'firing') {
+      const rCount = Math.min(4, 1 + wave + (contIdx >= 3 ? 1 : 0));
+      for (let i = 0; i < rCount; i++) {
+        const off = rCount === 1 ? 0 : ((i / (rCount - 1)) - 0.5) * 210;
+        const p = clampSpawn(LANE_X + off, baseY - 125);
+        enemies.push(makeEliteEnemy(i % 2 === 0 ? eliteDefs.mage : eliteDefs.archer, p.x, p.y, s));
+      }
+      const shieldCount = 3 + wave + bonusCount;
+      for (let i = 0; i < shieldCount; i++) {
+        const off = ((i / Math.max(1, shieldCount - 1)) - 0.5) * 190;
+        const p = clampSpawn(LANE_X + off, baseY - 40 + (i % 2) * 26);
+        enemies.push(makeMinionEnemy(p.x, p.y, s));
+      }
+    } else if (pattern === 'pincer') {
+      const perSide = 2 + wave + (contIdx >= 4 ? 1 : 0);
+      for (let side = -1; side <= 1; side += 2) {
+        for (let i = 0; i < perSide; i++) {
+          const p = clampSpawn(LANE_X + side * (145 + (i % 2) * 28), baseY - 60 + i * 38);
+          if (i === 0) enemies.push(makeEliteEnemy(pickElite(side < 0 ? 0 : 1), p.x, p.y, s));
+          else enemies.push(makeMinionEnemy(p.x, p.y, s));
+        }
+      }
+    } else if (pattern === 'elite') {
+      const eCount = Math.min(4, 2 + (wave >= 2 ? 1 : 0) + (contIdx >= 3 ? 1 : 0));
+      for (let i = 0; i < eCount; i++) {
+        const off = eCount === 1 ? 0 : ((i / (eCount - 1)) - 0.5) * 200;
+        const p = clampSpawn(LANE_X + off, baseY - 65 + (i % 2) * 32);
+        enemies.push(makeEliteEnemy(pickElite(i), p.x, p.y, s, 1.05));
+      }
+      for (let i = 0; i < 2 + bonusCount; i++) {
+        const p = clampSpawn(LANE_X + (Math.random() - 0.5) * 140, baseY + 15 + Math.random() * 40);
+        enemies.push(makeMinionEnemy(p.x, p.y, s));
+      }
+    } else {
+      // ambush: 360-degree surrounding spawn around player & zone
+      const count = 4 + wave * 2 + bonusCount;
+      const eNum = wave === 1 ? 1 : 2;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + (selectedStage % 5) * 0.35;
+        const rad = 105 + Math.random() * 42;
+        const p = clampSpawn(player.x + Math.cos(ang) * rad, baseY - 30 + Math.sin(ang) * rad * 0.72);
+        if (i >= count - eNum) enemies.push(makeEliteEnemy(pickElite(i), p.x, p.y, s));
+        else enemies.push(makeMinionEnemy(p.x, p.y, s));
       }
     }
-    showToast(`웨이브 ${wave}/${maxWaves} 시작!`);
+
+    showToast(`웨이브 ${wave}/${maxWaves} · [${meta.name}]`, meta.color);
   }
 
   // ---------------- COMBAT, HITSTOP, KNOCKBACK & LOOT ----------------
@@ -2086,7 +2180,26 @@
       }
 
       const d = dist(e, player) - player.r - e.r;
-      if (e.isBoss) {
+      if (e.isBoss && !e.isWB) {
+        if (!e.summoned && e.hp <= e.maxHp * 0.5 && e.hp > 0) {
+          e.summoned = true;
+          const sgNow = STAGES[selectedStage];
+          const sNow = sgNow ? sgNow.scale : 1;
+          const cIdx = e.contIdx || 0;
+          effects.push({ type: 'ring', x: e.x, y: e.y, r: 22, maxR: 150, color: e.color, life: 0.6, maxLife: 0.6 });
+          showToast(`⚡ ${e.name} 증원 소환!`, e.color);
+          addFloatText(e.x, e.y - 108, '증원!', '#fde047', 16, true);
+          for (let k = -1; k <= 1; k += 2) {
+            const p = clampSpawn(e.x + k * 95, e.y + 30);
+            if (cIdx >= 4) {
+              enemies.push(makeEliteEnemy({ sprite: k < 0 ? 'dark_knight' : 'fire_mage', hp: 200, atk: 20, speed: 90, range: k < 0 ? 48 : 160, drawSize: 62, r: 21, color: e.color }, p.x, p.y, sNow, 0.8));
+            } else if (cIdx >= 2) {
+              enemies.push(makeEliteEnemy({ sprite: 'shadow_archer', hp: 165, atk: 21, speed: 96, range: 160, drawSize: 60, r: 20, color: '#e879f9' }, p.x, p.y, sNow, 0.78));
+            } else {
+              enemies.push(makeMinionEnemy(p.x, p.y, sNow, 1.1));
+            }
+          }
+        }
         e.slamTimer -= dt;
         if (e.slamTimer <= 0 && d < 220) {
           e.slamTimer = e.slamCd; e.lunge = 1;
