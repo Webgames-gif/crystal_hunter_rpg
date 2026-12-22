@@ -139,9 +139,10 @@
     <div id="combat-hud" class="hidden pointer-events-none absolute inset-x-0 bottom-0 p-3 flex items-end justify-end z-20">
       <div class="pointer-events-auto relative w-[188px] h-[176px] shrink-0">
         <!-- Auto-Farm Toggle (Top-Right arc) -->
-        <button id="btn-auto" type="button" class="skill-btn absolute right-1 top-1 w-12 h-12 rounded-full bg-slate-900/85 border-2 border-slate-500 backdrop-blur-sm flex flex-col items-center justify-center text-white shadow-xl" title="자동 사냥">
+        <button id="btn-auto" type="button" class="skill-btn absolute right-1 top-1 w-12 h-12 rounded-full bg-slate-900/85 border-2 border-slate-500 backdrop-blur-sm flex flex-col items-center justify-center text-white shadow-xl" title="자동 사냥 토글 (F)">
           <span class="text-sm leading-none">🤖</span>
           <span class="text-[9px] font-bold text-slate-200 leading-tight mt-0.5">자동</span>
+          <span class="absolute -top-1.5 -left-1 px-1.5 py-0.5 rounded bg-slate-950/95 border border-slate-300/80 text-[8px] font-black text-amber-200 leading-none shadow">F</span>
         </button>
 
         <!-- Dash / Dodge (Upper-Left arc) -->
@@ -219,7 +220,7 @@
 
           <button id="btn-start" type="button" class="btn-fantasy w-full py-3 rounded-xl font-black text-base shadow-lg shrink-0">사냥 시작</button>
           <div class="text-[10px] text-center text-slate-400 -mt-1">
-            방향키/드래그 이동 · Z 공격 · X/C 스킬 · Shift 대시
+            방향키 이동 · Z 공격 · X/C 스킬 · Shift 대시 · F 자동
           </div>
         </div>
 
@@ -2635,6 +2636,7 @@
     if (e.code === 'KeyX' || e.code === 'KeyQ') castSkill(1);
     if (e.code === 'KeyC' || e.code === 'KeyE') castSkill(2);
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyV') triggerDash();
+    if (e.code === 'KeyF' && !e.repeat) $('btn-auto').click();
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
